@@ -107,74 +107,16 @@ public class PaymentService {
     // — Checkout HTML Page —
 
     /**
-     * Returns an HTML page embedding Razorpay checkout.js for the given appointment.
-     * This page opens the Razorpay payment dialog when loaded in a browser.
+     * Returns payment details for the given appointment.
+     * This replaces the previous HTML checkout page to provide a structured response.
      */
-    public String getCheckoutPage(Long appointmentId) {
+    public PaymentResponse getCheckoutPage(Long appointmentId) {
         Payment payment = paymentRepository.findByAppointment_AppointmentId(appointmentId)
                 .orElseThrow(() -> new RuntimeException(
                         "No payment order found for appointment: " + appointmentId
                                 + ". Create an order first via POST /payments/order/create"));
 
-        Appointment appointment = payment.getAppointment();
-
-        return "<!DOCTYPE html>\n"
-                + "<html lang=\"en\">\n"
-                + "<head>\n"
-                + "    <meta charset=\"UTF-8\">\n"
-                + "    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n"
-                + "    <title>Payment Checkout</title>\n"
-                + "    <script src=\"https://checkout.razorpay.com/v1/checkout.js\"></script>\n"
-                + "</head>\n"
-                + "<body>\n"
-                + "    <h2>Processing Payment...</h2>\n"
-                + "    <p>Appointment ID: " + appointmentId + "</p>\n"
-                + "    <p>Patient: " + appointment.getPatient().getName() + "</p>\n"
-                + "    <p>Doctor: " + appointment.getDoctor().getName() + "</p>\n"
-                + "    <p>Amount: &#8377;" + (payment.getAmount() / 100.0) + "</p>\n"
-                + "    <script>\n"
-                + "        var options = {\n"
-                + "            'key': '" + razorpayKeyId + "',\n"
-                + "            'amount': '" + payment.getAmount() + "',\n"
-                + "            'currency': '" + payment.getCurrency() + "',\n"
-                + "            'name': 'Patient Appointment Management',\n"
-                + "            'description': 'Appointment #" + appointmentId + "',\n"
-                + "            'order_id': '" + payment.getRazorpayOrderId() + "',\n"
-                + "            'handler': function (response) {\n"
-                + "                fetch('/payments/store', {\n"
-                + "                    method: 'POST',\n"
-                + "                    headers: {'Content-Type': 'application/json'},\n"
-                + "                    body: JSON.stringify({\n"
-                + "                        razorpay_order_id: response.razorpay_order_id,\n"
-                + "                        razorpay_payment_id: response.razorpay_payment_id,\n"
-                + "                        razorpay_signature: response.razorpay_signature\n"
-                + "                    })\n"
-                + "                })\n"
-                + "                .then(res => res.json())\n"
-                + "                .then(data => {\n"
-                + "                    document.body.innerHTML = '<h2>Payment Successful!</h2>'\n"
-                + "                        + '<p>Payment ID: ' + data.razorpayPaymentId + '</p>'\n"
-                + "                        + '<p>Order ID: ' + data.razorpayOrderId + '</p>'\n"
-                + "                        + '<p>Status: ' + data.status + '</p>';\n"
-                + "                })\n"
-                + "                .catch(err => {\n"
-                + "                    document.body.innerHTML = '<h2>Payment verification failed</h2>'\n"
-                + "                        + '<p>' + err + '</p>';\n"
-                + "                });\n"
-                + "            },\n"
-                + "            'prefill': {\n"
-                + "                'name': '" + appointment.getPatient().getName() + "',\n"
-                + "                'email': '" + appointment.getPatient().getEmail() + "'\n"
-                + "            },\n"
-                + "            'theme': {\n"
-                + "                'color': '#3399cc'\n"
-                + "            }\n"
-                + "        };\n"
-                + "        var rzp = new Razorpay(options);\n"
-                + "        rzp.open();\n"
-                + "    </script>\n"
-                + "</body>\n"
-                + "</html>";
+        return PaymentResponse.from(payment);
     }
 
     // — Store & Verify Payment —

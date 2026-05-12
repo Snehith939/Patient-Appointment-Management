@@ -63,11 +63,11 @@ public class PaymentController {
     /**
      * GET /payments/checkout/{appointmentId}
      *
-     * Returns an HTML page that opens the Razorpay checkout dialog.
+     * Returns structured payment details for the given appointment.
      * Must create an order first via POST /payments/order/create.
      */
-    @GetMapping(value = "/checkout/{appointmentId}", produces = MediaType.TEXT_HTML_VALUE)
-    public ResponseEntity<String> checkout(@PathVariable Long appointmentId) {
+    @GetMapping("/checkout/{appointmentId}")
+    public ResponseEntity<PaymentResponse> checkout(@PathVariable Long appointmentId) {
         return ResponseEntity.ok(paymentService.getCheckoutPage(appointmentId));
     }
 

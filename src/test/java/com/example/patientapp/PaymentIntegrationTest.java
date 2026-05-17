@@ -103,10 +103,10 @@ public class PaymentIntegrationTest {
         payment.setStatus(PaymentStatus.CREATED);
         paymentRepository.save(payment);
 
-        // Test the refactored getCheckoutPage (which now returns PaymentResponse)
-        PaymentResponse response = paymentService.getCheckoutPage(appt.getAppointmentId());
+        // Test the getCheckoutPage (which now returns an HTML String)
+        String response = paymentService.getCheckoutPage(appt.getAppointmentId());
         Assertions.assertNotNull(response);
-        Assertions.assertEquals("order_456", response.getRazorpayOrderId());
-        Assertions.assertEquals(75000, response.getAmount());
+        Assertions.assertTrue(response.contains("order_456"));
+        Assertions.assertTrue(response.contains("75000"));
     }
 }

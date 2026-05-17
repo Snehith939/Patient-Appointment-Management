@@ -1,20 +1,12 @@
 package com.example.patientapp.dto;
-
 import com.example.patientapp.model.Payment;
 import com.example.patientapp.model.PaymentStatus;
 import lombok.Data;
 
 import java.time.LocalDateTime;
-
-/**
- * A flat response DTO for payment details.
- * The static from() factory method converts a Payment entity -> this DTO.
- * Follows the same pattern as AppointmentResponse.from().
- */
 @Data
 public class PaymentResponse {
-
-    private Long paymentId;
+	private Long paymentId;
     private Long appointmentId;
     private String patientName;
     private String doctorName;

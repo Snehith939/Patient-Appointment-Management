@@ -1,5 +1,4 @@
 package com.example.patientapp.controller;
-
 import com.example.patientapp.dto.CreateOrderRequest;
 import com.example.patientapp.dto.PaymentCallbackRequest;
 import com.example.patientapp.dto.PaymentResponse;
@@ -10,22 +9,10 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
-
-/**
- * Payment module endpoints.
- *
- * All URLs are under /payments (no /api prefix) as per requirements:
- *  - POST /payments/order/create        -> Create a Razorpay order for an appointment
- *  - GET  /payments/order/{orderId}     -> Fetch details of a specific order
- *  - GET  /payments/checkout/{appointmentId} -> Initiates Razorpay checkout page
- *  - POST /payments/store              -> Stores and verifies the payment
- *  - GET  /payments/history/{patientId} -> Retrieves payment history of a patient
- */
 @RestController
 @RequestMapping("/payments")
 public class PaymentController {
-
-    private final PaymentService paymentService;
+	private final PaymentService paymentService;
 
     public PaymentController(PaymentService paymentService) {
         this.paymentService = paymentService;
@@ -66,8 +53,8 @@ public class PaymentController {
      * Returns structured payment details for the given appointment.
      * Must create an order first via POST /payments/order/create.
      */
-    @GetMapping("/checkout/{appointmentId}")
-    public ResponseEntity<PaymentResponse> checkout(@PathVariable Long appointmentId) {
+    @GetMapping(value = "/checkout/{appointmentId}", produces = MediaType.TEXT_HTML_VALUE)
+    public ResponseEntity<String> checkout(@PathVariable Long appointmentId) {
         return ResponseEntity.ok(paymentService.getCheckoutPage(appointmentId));
     }
 

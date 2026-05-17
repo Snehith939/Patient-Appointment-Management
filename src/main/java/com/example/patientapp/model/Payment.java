@@ -1,28 +1,12 @@
 package com.example.patientapp.model;
-
 import jakarta.persistence.*;
 import lombok.Data;
 import java.time.LocalDateTime;
-
-/**
- * JPA Entity mapped to the 'payment' table.
- *
- * Key concepts:
- *   @ManyToOne  -> Links each payment to one Appointment (FK relationship)
- *   @JoinColumn -> Specifies the foreign key column name in this table
- *   @Enumerated -> Stores PaymentStatus as a String ("CREATED","PAID","FAILED")
- *
- * Razorpay fields:
- *   razorpayOrderId   -> Created when we call Razorpay's create-order API (order_xxx)
- *   razorpayPaymentId -> Set after successful payment callback (pay_xxx)
- *   razorpaySignature -> HMAC signature from Razorpay for verification
- */
 @Entity
 @Table(name = "payment")
 @Data
 public class Payment {
-
-    @Id
+	@Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long paymentId;
 

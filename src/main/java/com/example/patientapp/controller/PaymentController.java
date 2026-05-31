@@ -1,31 +1,55 @@
 package com.example.patientapp.controller;
-import com.example.patientapp.dto.CreateOrderRequest;
-import com.example.patientapp.dto.PaymentCallbackRequest;
-import com.example.patientapp.dto.PaymentResponse;
+
+import com.example.patientapp.dto.*;
 import com.example.patientapp.service.PaymentService;
+import jakarta.servlet.http.HttpSession;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+
+/**
+ * REST + HTML controller for all payment operations.
+ *
+ * ── Order Management ──────────────────────────────────────────────────────────
+ * POST   /payments/order/create                   Create a Razorpay order
+ * GET    /payments/order/{orderId}                Get order details by Razorpay order ID
+ *
+ * ── Checkout ──────────────────────────────────────────────────────────────────
+ * GET    /payments/checkout/{appointmentId}       Open Razorpay checkout page (HTML)
+ *
+ * ── Payment Results ───────────────────────────────────────────────────────────
+ * POST   /payments/store                          Store successful payment (Razorpay callback)
+ * POST   /payments/failed                         Record failed payment (from payment.failed event)  [FIX]
+ *
+ * ── Refund ────────────────────────────────────────────────────────────────────
+ * POST   /payments/refund                         Initiate a Razorpay refund for a PAID payment
+ *
+ * ── History ───────────────────────────────────────────────────────────────────
+ * GET    /payments/history/{patientId}            REST: all payments for a patient
+ * GET    /payments/doctor/{doctorId}              REST: all payments for a doctor
+ *
+ * ── Dashboard HTML Pages (session-protected) ──────────────────────────────────
+ * GET    /payments/doctor/{doctorId}/dashboard    Doctor payment dashboard (HTML)
+ * GET    /payments/patient/{patientId}/history-page  Patient payment history (HTML)
+ */
 @RestController
 @RequestMapping("/payments")
 public class PaymentController {
-	private final PaymentService paymentService;
+
+    private final PaymentService paymentService;
 
     public PaymentController(PaymentService paymentService) {
         this.paymentService = paymentService;
     }
 
-    // — Create Order ——————————————————————————————————————————
+    // ── Create Order ──────────────────────────────────────────────────────────
 
     /**
      * POST /payments/order/create
      * Body: { "appointmentId": 1, "amount": 50000, "currency": "INR" }
-     *
-     * Creates a Razorpay order and persists it in the database.
-     * Amount is in paise (₹500 = 50000). Currency defaults to "INR".
      */
     @PostMapping("/order/create")
     public ResponseEntity<PaymentResponse> createOrder(@RequestBody CreateOrderRequest request) {
@@ -33,57 +57,106 @@ public class PaymentController {
                 .body(paymentService.createOrder(request));
     }
 
-    // — Get Order Details —————————————————————————————————————
+    // ── Get Order Details ─────────────────────────────────────────────────────
 
     /**
      * GET /payments/order/{orderId}
-     *
-     * Fetches payment details by Razorpay order ID (e.g. order_xxxxxxxxxxxxxxx).
      */
     @GetMapping("/order/{orderId}")
     public ResponseEntity<PaymentResponse> getOrder(@PathVariable String orderId) {
         return ResponseEntity.ok(paymentService.getOrderByOrderId(orderId));
     }
 
-    // — Checkout Page —————————————————————————————————————————
+    // ── Checkout Page ─────────────────────────────────────────────────────────
 
     /**
      * GET /payments/checkout/{appointmentId}
-     *
-     * Returns structured payment details for the given appointment.
-     * Must create an order first via POST /payments/order/create.
+     * Returns a styled HTML checkout page with Razorpay integration.
+     * FIXED: payment.failed event now properly recorded in DB.
      */
     @GetMapping(value = "/checkout/{appointmentId}", produces = MediaType.TEXT_HTML_VALUE)
     public ResponseEntity<String> checkout(@PathVariable Long appointmentId) {
         return ResponseEntity.ok(paymentService.getCheckoutPage(appointmentId));
     }
 
-    // — Store & Verify Payment ————————————————————————————————
+    // ── Store Successful Payment ──────────────────────────────────────────────
 
     /**
      * POST /payments/store
-     * Body: {
-     *   "razorpay_order_id":   "order_xxx",
-     *   "razorpay_payment_id": "pay_xxx",
-     *   "razorpay_signature":  "xxx"
-     * }
-     *
-     * Verifies the Razorpay signature and stores the payment result.
+     * Called by the checkout page handler after a successful Razorpay payment.
      */
     @PostMapping("/store")
     public ResponseEntity<PaymentResponse> storePayment(@RequestBody PaymentCallbackRequest request) {
         return ResponseEntity.ok(paymentService.storePayment(request));
     }
 
-    // — Payment History ———————————————————————————————————————
+    // ── Record Failed Payment (FIX) ───────────────────────────────────────────
+
+    /**
+     * POST /payments/failed
+     * Body: { "razorpay_order_id": "order_xxx" }
+     *
+     * Called by the checkout page's payment.failed event listener.
+     * This ensures failed payments in Razorpay test/demo mode are recorded in the DB.
+     */
+    @PostMapping("/failed")
+    public ResponseEntity<PaymentResponse> recordFailedPayment(@RequestBody FailedPaymentRequest request) {
+        return ResponseEntity.ok(paymentService.recordFailedPayment(request));
+    }
+
+    // ── Refund ────────────────────────────────────────────────────────────────
+
+    /**
+     * POST /payments/refund
+     * Body: { "paymentId": 1 }
+     *
+     * Initiates a full refund via Razorpay API. Payment must be in PAID status.
+     * Updates DB status to REFUNDED on success.
+     */
+    @PostMapping("/refund")
+    public ResponseEntity<RefundResponse> refund(@RequestBody RefundRequest request) {
+        return ResponseEntity.ok(paymentService.initiateRefund(request));
+    }
+
+    // ── Payment History (REST) ────────────────────────────────────────────────
 
     /**
      * GET /payments/history/{patientId}
-     *
-     * Retrieves all payment records for a patient, ordered newest first.
+     * Returns all payment records for a patient (JSON), ordered newest first.
      */
     @GetMapping("/history/{patientId}")
     public ResponseEntity<List<PaymentResponse>> getPaymentHistory(@PathVariable Long patientId) {
         return ResponseEntity.ok(paymentService.getPaymentHistory(patientId));
+    }
+
+    /**
+     * GET /payments/doctor/{doctorId}
+     * Returns all payment records for a doctor (JSON), ordered newest first.
+     */
+    @GetMapping("/doctor/{doctorId}")
+    public ResponseEntity<List<PaymentResponse>> getDoctorPayments(@PathVariable Long doctorId) {
+        return ResponseEntity.ok(paymentService.getPaymentsByDoctor(doctorId));
+    }
+
+    // ── HTML Dashboard Pages (session-protected) ──────────────────────────────
+
+    /**
+     * GET /payments/doctor/{doctorId}/dashboard
+     * Renders doctor's payment dashboard HTML page.
+     * Session-protected: doctor must be logged in via /payments/login.
+     */
+    @GetMapping(value = "/doctor/{doctorId}/dashboard", produces = MediaType.TEXT_HTML_VALUE)
+    public ResponseEntity<String> doctorDashboard(@PathVariable Long doctorId, HttpSession session) {
+        return ResponseEntity.ok(paymentService.getDoctorDashboardPage(doctorId, session));
+    }
+
+    /**
+     * GET /payments/patient/{patientId}/history-page
+     * Renders patient's payment history HTML page with refund functionality.
+     * Session-protected: patient must be logged in via /payments/login.
+     */
+    @GetMapping(value = "/patient/{patientId}/history-page", produces = MediaType.TEXT_HTML_VALUE)
+    public ResponseEntity<String> patientHistoryPage(@PathVariable Long patientId, HttpSession session) {
+        return ResponseEntity.ok(paymentService.getPatientHistoryPage(patientId, session));
     }
 }

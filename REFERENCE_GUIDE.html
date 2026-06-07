@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MediCare Appointment System: Technical Reference Guide</title>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <!-- Tailwind CSS (for modern UI layout) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Mermaid JS (for sequence diagrams) -->
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+    <script>
+        mermaid.initialize({ startOnLoad: true, theme: 'neutral' });
+    </script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            color: #1e293b;
+        }
+        code, pre {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        @media print {
+            .no-print {
+                display: none !important;
+            }
+            body {
+                background-color: white !important;
+            }
+            .print-container {
+                box-shadow: none !important;
+                border: none !important;
+                max-width: 100% !important;
+                padding: 0 !important;
+            }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen py-8 px-4 sm:px-6 lg:px-8">
+    <div class="print-container max-w-4xl mx-auto bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden p-8 sm:p-12 relative">
+        
+        <!-- Action bar (hidden in print) -->
+        <div class="no-print absolute top-6 right-6 flex items-center space-x-3">
+            <button onclick="window.print()" class="flex items-center px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-lg shadow-sm transition">
+                <svg class="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path>
+                </svg>
+                Save as PDF / Print
+            </button>
+        </div>
+
+        <!-- Header -->
+        <header class="border-b border-slate-100 pb-8 mb-8">
+            <div class="flex items-center space-x-3 text-blue-600 font-semibold text-sm uppercase tracking-wider mb-2">
+                <span>CareSync System Documentation</span>
+            </div>
+            <h1 class="text-3xl sm:text-4xl font-bold text-slate-900 tracking-tight flex items-center">
+                MediCare Appointment System 🏥
+            </h1>
+            <p class="mt-2 text-lg text-slate-500">Technical Reference & Implementation Guide</p>
+        </header>
+
+        <!-- Section 1 -->
+        <section class="mb-12">
+            <h2 class="text-2xl font-bold text-slate-800 border-b border-slate-100 pb-2 mb-4">1. System & Architecture Flow</h2>
+            <p class="text-slate-600 mb-6 leading-relaxed">
+                The booking module enforces mandatory payment authorization via Razorpay checkout before locking doctor schedule slots. Below is the full communication workflow between client applications, server endpoints, database layers, and the external payment gateway.
+            </p>
+            <div class="bg-slate-50 p-4 sm:p-6 rounded-xl border border-slate-200 mb-6 overflow-x-auto">
+                <div class="mermaid">
+                sequenceDiagram
+                    autonumber
+                    actor Patient as Patient (Browser)
+                    participant FE as Frontend Dashboard
+                    participant BE as Spring Boot API
+                    participant DB as MySQL Database
+                    participant RZP as Razorpay Gateway
+
+                    Patient->>FE: Select doctor, date & slot
+                    FE->>BE: POST /api/appointments/book
+                    BE->>DB: Save Appointment (status = PENDING_PAYMENT)
+                    BE-->>FE: Return Appointment details
+                    FE->>BE: POST /payments/order/create
+                    BE->>RZP: Create Order (amount = consultation fee)
+                    RZP-->>BE: Return Razorpay Order Object
+                    BE->>DB: Save Payment (status = PENDING)
+                    BE-->>FE: Return Order ID, Amount, Key, Appt Details
+                    FE->>Patient: Launch Razorpay checkout modal
+                    alt Payment Completed Successfully
+                        Patient->>RZP: Authorize payment
+                        RZP-->>FE: Return signature & payment ID
+                        FE->>BE: POST /payments/store (signature callback)
+                        BE->>BE: Verify signature & change Payment to PAID
+                        BE->>DB: Lock Appointment (status = BOOKED)
+                        BE-->>FE: Return confirmation
+                        FE->>Patient: Redirect to paymentSuccess.html
+                    else Payment Closed / Failed
+                        Patient->>FE: Close modal / Payment fails
+                        FE->>BE: POST /payments/failed (notify failure)
+                        BE->>DB: Release slot & status = FAILED
+                        BE-->>FE: Return failure log confirmation
+                        FE->>Patient: Redirect to paymentFailed.html
+                    end
+                </div>
+            </div>
+        </section>
+
+        <!-- Section 2 -->
+        <section class="mb-12">
+            <h2 class="text-2xl font-bold text-slate-800 border-b border-slate-100 pb-2 mb-4">2. Lifecycle States</h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div class="border border-slate-200 rounded-xl p-5 bg-slate-50">
+                    <h3 class="font-semibold text-slate-900 mb-3 text-lg">Appointment Status Codes</h3>
+                    <ul class="space-y-3 text-sm text-slate-600">
+                        <li><strong class="text-slate-800">PENDING_PAYMENT:</strong> Slot reserved. Still appears in available listings for others.</li>
+                        <li><strong class="text-slate-800">BOOKED:</strong> Payment verified. Slot permanently locked.</li>
+                        <li><strong class="text-slate-800">FAILED:</strong> Payment aborted/abandoned. Slot released immediately.</li>
+                        <li><strong class="text-slate-800">CANCELED:</strong> Canceled by user/admin. Eligible for refund.</li>
+                    </ul>
+                </div>
+                <div class="border border-slate-200 rounded-xl p-5 bg-slate-50">
+                    <h3 class="font-semibold text-slate-900 mb-3 text-lg">Payment Logs</h3>
+                    <ul class="space-y-3 text-sm text-slate-600">
+                        <li><strong class="text-slate-800">PENDING:</strong> Order generated in Razorpay.</li>
+                        <li><strong class="text-slate-800">PAID:</strong> Cryptographic verification verified and locked.</li>
+                        <li><strong class="text-slate-800">FAILED:</strong> Recorded client-side transaction failure.</li>
+                        <li><strong class="text-slate-800">REFUNDED:</strong> Successfully processed refund via Razorpay Core.</li>
+                    </ul>
+                </div>
+            </div>
+        </section>
+
+        <!-- Section 3 -->
+        <section class="mb-12">
+            <h2 class="text-2xl font-bold text-slate-800 border-b border-slate-100 pb-2 mb-4">3. REST API Specification</h2>
+            <div class="overflow-x-auto border border-slate-200 rounded-xl">
+                <table class="min-w-full divide-y divide-slate-200 text-left text-sm text-slate-600">
+                    <thead class="bg-slate-50 text-slate-700 font-semibold">
+                        <tr>
+                            <th class="px-4 py-3">Method</th>
+                            <th class="px-4 py-3">Endpoint</th>
+                            <th class="px-4 py-3">Purpose</th>
+                            <th class="px-4 py-3">Payload Body</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-200">
+                        <tr>
+                            <td class="px-4 py-3 font-semibold text-blue-600">GET</td>
+                            <td class="px-4 py-3 font-mono text-xs">/payments/config</td>
+                            <td class="px-4 py-3">Fetch Razorpay Publishable Key ID</td>
+                            <td class="px-4 py-3 text-slate-400">None</td>
+                        </tr>
+                        <tr>
+                            <td class="px-4 py-3 font-semibold text-green-600">POST</td>
+                            <td class="px-4 py-3 font-mono text-xs">/payments/order/create</td>
+                            <td class="px-4 py-3">Instantiate order in Razorpay</td>
+                            <td class="px-4 py-3 font-mono text-xs text-blue-800">{appointmentId, amount}</td>
+                        </tr>
+                        <tr>
+                            <td class="px-4 py-3 font-semibold text-green-600">POST</td>
+                            <td class="px-4 py-3 font-mono text-xs">/payments/store</td>
+                            <td class="px-4 py-3">Verify signature & book slot</td>
+                            <td class="px-4 py-3 font-mono text-xs text-blue-800">{razorpay_order_id, razorpay_payment_id, razorpay_signature}</td>
+                        </tr>
+                        <tr>
+                            <td class="px-4 py-3 font-semibold text-green-600">POST</td>
+                            <td class="px-4 py-3 font-mono text-xs">/payments/failed</td>
+                            <td class="px-4 py-3">Record failed transaction</td>
+                            <td class="px-4 py-3 font-mono text-xs text-blue-800">{razorpay_order_id}</td>
+                        </tr>
+                        <tr>
+                            <td class="px-4 py-3 font-semibold text-green-600">POST</td>
+                            <td class="px-4 py-3 font-mono text-xs">/payments/refund</td>
+                            <td class="px-4 py-3">Initiate full amount refund</td>
+                            <td class="px-4 py-3 font-mono text-xs text-blue-800">{paymentId}</td>
+                        </tr>
+                        <tr>
+                            <td class="px-4 py-3 font-semibold text-blue-600">GET</td>
+                            <td class="px-4 py-3 font-mono text-xs">/payments/history/{patientId}</td>
+                            <td class="px-4 py-3">Fetch invoice and refund logs</td>
+                            <td class="px-4 py-3 text-slate-400">None</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- Section 4 -->
+        <section class="mb-12">
+            <h2 class="text-2xl font-bold text-slate-800 border-b border-slate-100 pb-2 mb-4">4. Code Files</h2>
+            <div class="space-y-4">
+                <div class="border border-slate-200 rounded-xl p-4">
+                    <h3 class="font-semibold text-slate-800">Backend Changes (Spring Boot)</h3>
+                    <ul class="list-disc pl-5 mt-2 space-y-1 text-sm text-slate-600">
+                        <li><strong>AppointmentStatus.java:</strong> Enum extended with <code>PENDING_PAYMENT</code> and <code>FAILED</code>.</li>
+                        <li><strong>AppointmentService.java:</strong> Handles reservation lifecycle.</li>
+                        <li><strong>PaymentService.java:</strong> Executes Razorpay signature hashing.</li>
+                        <li><strong>CorsConfig.java:</strong> Custom global Filter to prevent CORS blocks.</li>
+                    </ul>
+                </div>
+                <div class="border border-slate-200 rounded-xl p-4">
+                    <h3 class="font-semibold text-slate-800">Frontend Interfaces (HTML/CSS)</h3>
+                    <ul class="list-disc pl-5 mt-2 space-y-1 text-sm text-slate-600">
+                        <li><strong>patientDashboard.html:</strong> UI scheduling dashboard.</li>
+                        <li><strong>paymentCheckout.html:</strong> Embedded Razorpay checkout client.</li>
+                        <li><strong>paymentHistory.html:</strong> Live dashboard to request cancel/refunds.</li>
+                    </ul>
+                </div>
+            </div>
+        </section>
+
+        <!-- Section 5 -->
+        <section class="mb-8">
+            <h2 class="text-2xl font-bold text-slate-800 border-b border-slate-100 pb-2 mb-4">5. Local Launch</h2>
+            <ol class="list-decimal pl-5 space-y-2 text-sm text-slate-600">
+                <li>Create database schema: <code>CREATE DATABASE medicare_db;</code>.</li>
+                <li>Set database and Razorpay credentials in <code>application.properties</code>.</li>
+                <li>Start API backend: <code>./mvnw clean spring-boot:run</code>.</li>
+                <li>Open frontend client root: <code>login.html</code>.</li>
+            </ol>
+        </section>
+
+        <!-- Footer -->
+        <footer class="mt-16 pt-8 border-t border-slate-100 text-center text-xs text-slate-400">
+            MediCare Appointment and Payment System Management System. Generated on 2026-06-06.
+        </footer>
+    </div>
+</body>
+</html>

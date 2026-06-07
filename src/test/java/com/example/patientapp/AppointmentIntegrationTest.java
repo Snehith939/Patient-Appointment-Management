@@ -63,11 +63,15 @@ public class AppointmentIntegrationTest {
 
         AppointmentResponse response = appointmentService.bookAppointment(request);
         Assertions.assertNotNull(response.getAppointmentId());
-        Assertions.assertEquals(AppointmentStatus.BOOKED, response.getStatus());
+        // After booking (before payment), status is PENDING_PAYMENT — not BOOKED yet
+        Assertions.assertEquals(AppointmentStatus.PENDING_PAYMENT, response.getStatus());
 
-        // 4. Check available slots after booking - 09:00 should be gone
+        // 4. Check available slots after booking (payment pending):
+        //    The slot should STILL be visible because PENDING_PAYMENT does not lock the slot.
+        //    Only BOOKED and COMPLETED appointments remove slots from availability.
         availableSlots = appointmentService.getAvailableSlots(doctor.getDoctorId(), date);
-        Assertions.assertEquals(3, availableSlots.size());
-        Assertions.assertFalse(availableSlots.contains(LocalTime.of(9, 0)));
+        Assertions.assertEquals(4, availableSlots.size());
+        Assertions.assertTrue(availableSlots.contains(LocalTime.of(9, 0)),
+                "Slot should remain available until payment is confirmed (BOOKED)");
     }
 }

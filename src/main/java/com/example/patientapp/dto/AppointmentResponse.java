@@ -14,7 +14,12 @@ import java.time.LocalTime;
 @Data
 public class AppointmentResponse {
 
-    private Long appointmentId;
+    private Long   appointmentId;
+
+    // Patient details
+    private Long   patientId;
+    private String patientName;
+    private String patientEmail;
 
     // Doctor details the patient cares about
     private Long   doctorId;
@@ -34,6 +39,10 @@ public class AppointmentResponse {
     public static AppointmentResponse from(Appointment appointment) {
         AppointmentResponse res = new AppointmentResponse();
         res.setAppointmentId(appointment.getAppointmentId());
+
+        res.setPatientId(appointment.getPatient().getPatientId());
+        res.setPatientName(appointment.getPatient().getName());
+        res.setPatientEmail(appointment.getPatient().getEmail());
 
         res.setDoctorId(appointment.getDoctor().getDoctorId());
         res.setDoctorName(appointment.getDoctor().getName());

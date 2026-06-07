@@ -34,6 +34,10 @@ public interface AppointmentRepository extends JpaRepository<Appointment, Long> 
     List<Appointment> findByDoctor_DoctorIdAndAppointmentDateAndStatusNot(
             Long doctorId, LocalDate appointmentDate, AppointmentStatus status);
 
+    // Used for slot availability check (includes only specified statuses, e.g. BOOKED + COMPLETED)
+    List<Appointment> findByDoctor_DoctorIdAndAppointmentDateAndStatusIn(
+            Long doctorId, LocalDate appointmentDate, java.util.Collection<AppointmentStatus> statuses);
+
     // Today's schedule: all appointments for a doctor on a specific date, ordered by time
     // SQL: SELECT * FROM appointment WHERE doctorId = ? AND appointmentDate = ? ORDER BY timeSlot ASC
     List<Appointment> findByDoctor_DoctorIdAndAppointmentDateOrderByTimeSlotAsc(

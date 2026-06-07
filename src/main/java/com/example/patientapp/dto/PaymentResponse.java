@@ -10,6 +10,7 @@ public class PaymentResponse {
     private Long appointmentId;
     private String patientName;
     private String doctorName;
+    private String appointmentDate;
     private String razorpayOrderId;
     private String razorpayPaymentId;
     private Integer amount;
@@ -28,6 +29,9 @@ public class PaymentResponse {
         res.setAppointmentId(payment.getAppointment().getAppointmentId());
         res.setPatientName(payment.getAppointment().getPatient().getName());
         res.setDoctorName(payment.getAppointment().getDoctor().getName());
+        if (payment.getAppointment().getAppointmentDate() != null) {
+            res.setAppointmentDate(payment.getAppointment().getAppointmentDate().toString());
+        }
         res.setRazorpayOrderId(payment.getRazorpayOrderId());
         res.setRazorpayPaymentId(payment.getRazorpayPaymentId());
         res.setAmount(payment.getAmount());

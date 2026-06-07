@@ -7,6 +7,7 @@ import com.example.patientapp.dto.PaymentResponse;
 import com.example.patientapp.dto.RefundRequest;
 import com.example.patientapp.dto.RefundResponse;
 import com.example.patientapp.model.Appointment;
+import com.example.patientapp.model.AppointmentStatus;
 import com.example.patientapp.model.Doctor;
 import com.example.patientapp.model.Payment;
 import com.example.patientapp.model.PaymentStatus;
@@ -33,6 +34,7 @@ public class PaymentService {
     private final PaymentRepository paymentRepository;
     private final AppointmentRepository appointmentRepository;
     private final DoctorRepository doctorRepository;
+    private final AppointmentService appointmentService;
     private final RazorpayClient razorpayClient;
  
     @Value("${razorpay.key.id}")
@@ -44,10 +46,12 @@ public class PaymentService {
     public PaymentService(PaymentRepository paymentRepository,
                           AppointmentRepository appointmentRepository,
                           DoctorRepository doctorRepository,
+                          AppointmentService appointmentService,
                           RazorpayClient razorpayClient) {
         this.paymentRepository = paymentRepository;
         this.appointmentRepository = appointmentRepository;
         this.doctorRepository = doctorRepository;
+        this.appointmentService = appointmentService;
         this.razorpayClient = razorpayClient;
     }
  
@@ -230,6 +234,7 @@ public class PaymentService {
                 .orElseThrow(() -> new RuntimeException(
                         "Payment not found for order: " + req.getRazorpay_order_id()));
  
+        Appointment appointment = payment.getAppointment();
         try {
             JSONObject attributes = new JSONObject();
             attributes.put("razorpay_order_id", req.getRazorpay_order_id());
@@ -239,15 +244,45 @@ public class PaymentService {
             boolean isValid = Utils.verifyPaymentSignature(attributes, razorpayKeySecret);
  
             if (isValid) {
+                // Check if the slot is still available before confirming booking
+                List<java.time.LocalTime> availableSlots = appointmentService.getAvailableSlots(
+                        appointment.getDoctor().getDoctorId(), appointment.getAppointmentDate());
+                if (!availableSlots.contains(appointment.getTimeSlot())) {
+                    // Auto-refund payment since slot was taken in the meantime
+                    try {
+                        JSONObject refundRequest = new JSONObject();
+                        razorpayClient.payments.refund(req.getRazorpay_payment_id(), refundRequest);
+                    } catch (Exception refundEx) {
+                        System.err.println("Auto-refund failed: " + refundEx.getMessage());
+                    }
+                    payment.setStatus(PaymentStatus.FAILED);
+                    payment.setRazorpayPaymentId(req.getRazorpay_payment_id());
+                    payment.setRazorpaySignature(req.getRazorpay_signature());
+                    payment.setUpdatedAt(LocalDateTime.now());
+                    paymentRepository.save(payment);
+
+                    appointment.setStatus(AppointmentStatus.FAILED);
+                    appointmentRepository.save(appointment);
+
+                    throw new RuntimeException("This time slot has already been booked and paid for by another patient. A refund has been automatically initiated.");
+                }
+
                 payment.setRazorpayPaymentId(req.getRazorpay_payment_id());
                 payment.setRazorpaySignature(req.getRazorpay_signature());
                 payment.setStatus(PaymentStatus.PAID);
+
+                appointment.setStatus(AppointmentStatus.BOOKED);
+                appointmentRepository.save(appointment);
             } else {
                 payment.setStatus(PaymentStatus.FAILED);
+                appointment.setStatus(AppointmentStatus.FAILED);
+                appointmentRepository.save(appointment);
             }
  
         } catch (RazorpayException e) {
             payment.setStatus(PaymentStatus.FAILED);
+            appointment.setStatus(AppointmentStatus.FAILED);
+            appointmentRepository.save(appointment);
         }
  
         payment.setUpdatedAt(LocalDateTime.now());
@@ -271,6 +306,10 @@ public class PaymentService {
             payment.setStatus(PaymentStatus.FAILED);
             payment.setUpdatedAt(LocalDateTime.now());
             paymentRepository.save(payment);
+
+            Appointment appointment = payment.getAppointment();
+            appointment.setStatus(AppointmentStatus.FAILED);
+            appointmentRepository.save(appointment);
         }
         return PaymentResponse.from(payment);
     }
@@ -307,6 +346,10 @@ public class PaymentService {
             payment.setUpdatedAt(LocalDateTime.now());
             paymentRepository.save(payment);
  
+            Appointment appointment = payment.getAppointment();
+            appointment.setStatus(AppointmentStatus.CANCELED);
+            appointmentRepository.save(appointment);
+
             RefundResponse response = new RefundResponse();
             response.setPaymentId(payment.getPaymentId());
             response.setRazorpayOrderId(payment.getRazorpayOrderId());
